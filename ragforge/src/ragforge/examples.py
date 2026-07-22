@@ -2,31 +2,30 @@ from __future__ import annotations
 
 from ragforge.config import Settings
 from ragforge.offline import (
-    ConstantEmbedder,
-    InMemoryKeywordRetriever,
-    InMemoryVectorStore,
     MarkdownLoader,
-    PdfLoader,
+    PyMuPDFLoader,
+    MilvusVectorStore,
+    MilvusKeywordRetriever,
     SimpleDocumentRouter,
     SlidingWindowChunker,
     TextLoader,
+    OpenAIEmbedding,
 )
 from ragforge.online import (
     HybridRetriever,
     PassThroughQueryRewriter,
-    PromptAnswerGenerator,
+    OpenAIAnswerGenerator,
     RAGOrchestrator,
     RuleBasedIntentRouter,
-    SimpleMemoryStore,
+    ShelveMemoryStore,
     SimpleReranker,
 )
 
 
 def build_demo_stack() -> RAGOrchestrator:
-    """构建演示用的 RAG 运行栈，包含向量存储、检索器、记忆存储和生成器"""
     settings = Settings()
-    vector_store = InMemoryVectorStore()
-    keyword_retriever = InMemoryKeywordRetriever(records=vector_store.records)
+    vector_store = MilvusVectorStore(collection_name="ragforge_demo", dimension=1024, db_path="./milvus_demo.db")
+    keyword_retriever = MilvusKeywordRetriever(collection_name="ragforge_demo")
     retriever = HybridRetriever(
         vector_store=vector_store,
         keyword_retriever=keyword_retriever,
@@ -34,12 +33,21 @@ def build_demo_stack() -> RAGOrchestrator:
         top_k=settings.default_top_k,
         rerank_top_k=settings.rerank_top_k,
     )
-    embedder = ConstantEmbedder()
+    embedder = OpenAIEmbedding(
+        api_key=settings.openai_api_key,
+        model=settings.openai_embedding_model,
+        api_base=settings.openai_api_base,
+    )
+    answer_generator = OpenAIAnswerGenerator(
+        api_key=settings.openai_api_key,
+        model=settings.openai_chat_model,
+        api_base=settings.openai_api_base,
+    )
     return RAGOrchestrator(
         intent_router=RuleBasedIntentRouter(),
         query_rewriter=PassThroughQueryRewriter(),
         retriever=retriever,
-        answer_generator=PromptAnswerGenerator(model_name=settings.complex_model_name),
-        memory_store=SimpleMemoryStore(),
+        answer_generator=answer_generator,
+        memory_store=ShelveMemoryStore(path="ragforge_demo_memory.db"),
         embedder=embedder,
     )

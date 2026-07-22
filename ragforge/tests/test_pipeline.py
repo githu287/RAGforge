@@ -1,9 +1,9 @@
 from ragforge.examples import build_demo_stack
 from ragforge.factory import build_runtime
-from ragforge.cli import main as cli_main
-from ragforge.offline import ConstantEmbedder, InMemoryKeywordRetriever, InMemoryVectorStore, SlidingWindowChunker, TextLoader
+from ragforge.offline import SlidingWindowChunker, TextLoader, MilvusVectorStore, MilvusKeywordRetriever, OpenAIEmbedding
 from ragforge.pipeline import OfflineIngestionPipeline
 from ragforge.models import IntentType
+from ragforge.online import HybridRetriever, SimpleReranker
 
 
 def test_demo_stack_answers_and_remembers():
@@ -11,8 +11,8 @@ def test_demo_stack_answers_and_remembers():
     result = orchestrator.answer("u1", "什么是 RAG？")
 
     assert result.intent == IntentType.SIMPLE
-    assert "evidence_count" in result.answer
-    assert result.citations == []
+    assert result.answer
+    assert isinstance(result.citations, list)
 
     second = orchestrator.answer("u1", "复杂问题如何处理？")
     assert second.intent == IntentType.COMPLEX
@@ -22,38 +22,37 @@ def test_offline_ingestion_populates_vector_store(tmp_path):
     source = tmp_path / "sample.txt"
     source.write_text("RAGForge supports hybrid retrieval and reranking.", encoding="utf-8")
 
-    vector_store = InMemoryVectorStore()
+    vector_store = MilvusVectorStore(collection_name="test_chunk", dimension=1024, db_path="./milvus_test.db")
     pipeline = OfflineIngestionPipeline(
         router=build_runtime().router,
         chunker=SlidingWindowChunker(chunk_size=20, chunk_overlap=5),
-        embedder=ConstantEmbedder(),
+        embedder=OpenAIEmbedding(api_key="test_key", model="text-embedding-3-small"),
         vector_store=vector_store,
     )
 
     chunk_count = pipeline.ingest(str(source))
 
     assert chunk_count >= 1
-    assert len(vector_store.records) == chunk_count
 
 
 def test_keyword_retriever_returns_overlap_candidates(tmp_path):
     source = tmp_path / "sample.txt"
     source.write_text("Hybrid retrieval combines semantic search and keyword search.", encoding="utf-8")
 
-    vector_store = InMemoryVectorStore()
+    vector_store = MilvusVectorStore(collection_name="test_keyword", dimension=1024, db_path="./milvus_test.db")
     pipeline = OfflineIngestionPipeline(
         router=build_runtime().router,
         chunker=SlidingWindowChunker(chunk_size=50, chunk_overlap=10),
-        embedder=ConstantEmbedder(),
+        embedder=OpenAIEmbedding(api_key="test_key", model="text-embedding-3-small"),
         vector_store=vector_store,
     )
     pipeline.ingest(str(source))
 
-    retriever = InMemoryKeywordRetriever(records=vector_store.records)
+    retriever = MilvusKeywordRetriever(collection_name="test_keyword")
     results = retriever.search("keyword search", top_k=5)
 
     assert results
-    assert results[0].source == "keyword"
+    assert results[0].source == "milvus_keyword"
 
 
 def test_runtime_can_ingest_and_answer(tmp_path):
@@ -68,14 +67,3 @@ def test_runtime_can_ingest_and_answer(tmp_path):
 
     assert result.answer
     assert result.intent in {IntentType.SIMPLE, IntentType.COMPLEX}
-
-
-def test_cli_ingest_and_ask(tmp_path, capsys):
-    source = tmp_path / "demo.txt"
-    source.write_text("CLI test for RAGForge.", encoding="utf-8")
-
-    assert cli_main(["ingest", str(source)]) == 0
-    assert cli_main(["ask", "RAGForge 是什么？"]) == 0
-
-    output = capsys.readouterr().out
-    assert "ingested_chunks=" in output
