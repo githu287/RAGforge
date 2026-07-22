@@ -4,7 +4,6 @@ import logging
 import time
 from dataclasses import dataclass, field
 import shelve
-import requests
 from typing import Sequence
 
 from ragforge.interfaces import (
@@ -170,33 +169,7 @@ class ShelveMemoryStore:
             return [f"Q: {q} | A: {a}" for q, a in history[-top_k:]]
 
 
-@dataclass
-class Mem0HTTPStore:
-    base_url: str = "http://localhost:6333"
-    timeout: int = 2
-    fallback: ShelveMemoryStore | None = None
 
-    def __post_init__(self) -> None:
-        if self.fallback is None:
-            self.fallback = ShelveMemoryStore(path="ragforge_memory.db")
-
-    def remember(self, user_id: str, question: str, answer: str) -> None:
-        url = f"{self.base_url.rstrip('/')}/remember"
-        try:
-            requests.post(url, json={"user_id": user_id, "question": question, "answer": answer}, timeout=self.timeout)
-        except Exception:
-            self.fallback.remember(user_id, question, answer)
-
-    def recall(self, user_id: str, question: str, top_k: int) -> list[str]:
-        url = f"{self.base_url.rstrip('/')}/recall"
-        try:
-            resp = requests.get(url, params={"user_id": user_id, "q": question, "top_k": top_k}, timeout=self.timeout)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data.get("results", [])
-        except Exception:
-            pass
-        return self.fallback.recall(user_id, question, top_k)
 
 
 @dataclass(slots=True)

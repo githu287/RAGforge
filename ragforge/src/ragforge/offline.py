@@ -53,17 +53,7 @@ class MarkdownLoader(TextLoader):
         return record
 
 
-@dataclass(slots=True)
-class PdfLoader:
-    def load(self, source_uri: str) -> DocumentRecord:
-        path = Path(source_uri)
-        return DocumentRecord(
-            document_id=path.stem,
-            source_uri=source_uri,
-            doc_type=DocumentType.PDF,
-            content="",
-            metadata={"loader": "mineru", "status": "placeholder"},
-        )
+
 
 
 @dataclass(slots=True)
@@ -279,48 +269,52 @@ class MilvusVectorStore:
             return False
 
 
-@dataclass(slots=True)
+@dataclass
 class MilvusKeywordRetriever:
     collection_name: str = "ragforge_chunks"
+    db_path: str = "./milvus.db"
 
     def __post_init__(self) -> None:
         try:
-            from pymilvus import Collection
-        except Exception as exc:  # pragma: no cover - environment dependent
-            raise ImportError("pymilvus is required for MilvusKeywordRetriever") from exc
-        self._Collection = Collection
-        self._collection = self._Collection(self.collection_name)
+            from pymilvus import MilvusClient
+        except Exception as exc:
+            raise ImportError("pymilvus is required for MilvusKeywordRetriever. Install with `pip install pymilvus[milvus-lite]`") from exc
+        self._client = MilvusClient(uri=self.db_path)
 
     def search(self, query: str, top_k: int) -> list[RetrievedChunk]:
-        # tokenize and sanitize tokens (allow alnum and CJK only)
         raw_tokens = _tokenize(query)
         safe_tokens = []
         for t in raw_tokens:
-            # keep only tokens composed of allowed characters (alnum or CJK)
             if all(ch.isalnum() or "\u4e00" <= ch <= "\u9fff" for ch in t):
                 safe_tokens.append(t)
 
         if not safe_tokens:
             return []
 
-        # accumulate matches and score by token overlap count
         candidates: dict[str, RetrievedChunk] = {}
         for token in safe_tokens:
-            # construct a simple LIKE expression safely
             esc = token.replace("'", "\\'")
             expr = f"content like '%{esc}%'"
             try:
-                rows = self._collection.query(expr, output_fields=["chunk_id", "content"])
+                rows = self._client.query(
+                    collection_name=self.collection_name,
+                    filter=expr,
+                    output_fields=["chunk_id", "document_id", "content"],
+                )
             except Exception:
                 rows = []
             for row in rows:
                 cid = row["chunk_id"]
                 if cid not in candidates:
-                    chunk = ChunkRecord(chunk_id=cid, document_id=cid, content=row.get("content", ""), metadata={})
+                    chunk = ChunkRecord(
+                        chunk_id=cid,
+                        document_id=row.get("document_id", cid),
+                        content=row.get("content", ""),
+                        metadata={},
+                    )
                     candidates[cid] = RetrievedChunk(chunk=chunk, score=0.0, source="milvus_keyword")
                 candidates[cid].score += 1.0
 
-        # normalize scores by token count and sort
         for cid, rc in candidates.items():
             rc.score = rc.score / max(len(safe_tokens), 1)
 
