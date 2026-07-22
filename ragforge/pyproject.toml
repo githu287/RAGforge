@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ragforge"
+version = "0.1.0"
+description = "High-performance RAG skeleton with offline ingestion and online retrieval"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "pymilvus[milvus-lite]>=2.4.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2",
+]
+
+web = [
+  "fastapi>=0.95",
+  "uvicorn[standard]>=0.22",
+]
+
+mem0 = [
+  "requests>=2.31",
+]
+
+openai = [
+  "openai>=1.30",
+]
+
+pdf = [
+  "pymupdf>=1.24",
+]
+
+ui = [
+  "streamlit>=1.35",
+  "python-dotenv>=1.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

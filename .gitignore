@@ -1,0 +1,52 @@
+# 虚拟环境
+.venv/
+venv/
+env/
+ENV/
+
+# Python 编译产物
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+
+# 测试缓存
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Milvus 数据库
+milvus.db/
+
+# 内存存储
+ragforge_memory.db
+ragforge_memory.db.*
+
+# 环境变量配置
+.env
+
+# 日志文件
+*.log
+logs/
+
+# 临时文件
+*.tmp
+*.temp
+tmp/
+temp/
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# Streamlit 配置
+.streamlit/secrets.toml
+.streamlit/config.toml
